@@ -96,6 +96,11 @@ evse_schema = JsonSchema(
         'last_updated': DateTimeField(
             description='Timestamp when this EVSE or one of its Connectors was last updated (or created).',
         ),
+        'status_last_updated': DateTimeField(
+            required=False,
+            description='Timestamp when the status of this EVSE last changed. Taken from the data source if it provides '
+            'a status or update timestamp, otherwise the time OCPDB received the status change.',
+        ),
     },
 )
 
