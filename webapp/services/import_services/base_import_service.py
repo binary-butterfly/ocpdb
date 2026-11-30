@@ -126,6 +126,9 @@ class BaseImportService(BaseService, RemoteMixin, ABC):
             for key, value in evse_update.to_dict().items():
                 if key in ['last_updated', 'status_last_updated']:
                     continue
+                # A realtime update without EVSE ID must not remove the EVSE ID from the static data
+                if key == 'evse_id' and value is None:
+                    continue
                 setattr(evse, key, value)
 
             # Charging station and location are only as fresh as their freshest EVSE, so lift the new timestamp up

@@ -425,7 +425,7 @@ class BaseDatex2V35ImportService(BaseImportService, TariffGroupingMixin, ABC):
                     if evse_update is None:
                         result.realtime_error_count += 1
                         continue
-                    result.evse_updates_by_evse[evse_update.evse_id] = evse_update
+                    result.evse_updates_by_evse[evse_update.uid] = evse_update
                     result.realtime_success_count += 1
 
     def request_data(
