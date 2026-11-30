@@ -1,5 +1,20 @@
 # Changelog
 
+# 2.17.1
+
+Released 2026-11-30
+
+## Fixes
+
+* [Map Datex2 station level prices](https://github.com/binary-butterfly/ocpdb/pull/302)
+* [Improved source status](https://github.com/binary-butterfly/ocpdb/pull/305)
+* [Fix EVSE ID mapping](https://github.com/binary-butterfly/ocpdb/pull/303)
+* [Fix EVSE schema](https://github.com/binary-butterfly/ocpdb/pull/304)
+
+## Maintenance
+
+* Documented EVSE realtime update access strategy
+
 # 2.17.0
 
 Released 2026-11-03
