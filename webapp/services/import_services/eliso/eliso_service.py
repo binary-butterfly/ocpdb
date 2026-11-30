@@ -97,7 +97,7 @@ class ElisoImportService(BaseImportService):
 
     def fetch_realtime_data(self):
         source = self.get_source()
-        if source.static_status != SourceStatus.ACTIVE:
+        if not source.has_static_data:
             return
 
         realtime_data_updated_at = datetime.now(tz=timezone.utc)

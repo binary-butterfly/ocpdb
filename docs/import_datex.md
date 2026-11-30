@@ -72,7 +72,8 @@ a **multi-dataset catch-up loop**.
 
 Preconditions:
 
-- Source's `static_status` must be `ACTIVE`, otherwise the fetch returns without touching anything.
+- The source must have had at least one successful static import (`static_data_updated_at` is set), otherwise the
+  fetch returns without touching anything. A later failed static import does not block realtime imports.
 - If `use_realtime_push: true` is set, the pull is skipped entirely (the server expects REST pushes instead).
 - `realtime_subscription_id` must be configured.
 
@@ -157,7 +158,7 @@ and submit the gzip-compressed JSON body. The handler itself sees a normal decod
 |----------------------------------------------------------------|-----------------|-------------------|
 | Static fetch fails (transport, validation, shape)              | `FAILED`        | `FAILED`          |
 | Static fetch succeeds                                          | `ACTIVE`        | unchanged         |
-| Realtime fetch runs while `static_status != ACTIVE`            | unchanged       | unchanged (skip)  |
+| Realtime fetch runs before any successful static import        | unchanged       | unchanged (skip)  |
 | Realtime transport error / missing `Last-Modified` / bad body  | unchanged       | `FAILED`          |
 | Realtime fetch or push succeeds                                | unchanged       | `ACTIVE`          |
 

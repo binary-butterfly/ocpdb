@@ -114,7 +114,7 @@ class BaseOchpImportService(BaseImportService, ABC):
 
     def fetch_realtime_data(self, full_sync: bool = False):
         source = self.get_source()
-        if source.static_status != SourceStatus.ACTIVE:
+        if not source.has_static_data:
             return
 
         realtime_success_count = 0

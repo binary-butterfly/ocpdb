@@ -68,8 +68,8 @@ class GoldbeckIpcmImportService(BaseImportService, ABC):
 
     def fetch_realtime_data(self):
         source = self.get_source()
-        # Don't fetch realtime updates if there is no static data
-        if source.static_status != SourceStatus.ACTIVE:
+        # Realtime updates need EVSEs from at least one successful static import
+        if not source.has_static_data:
             return
 
         evse_updates: list[EvseRealtimeUpdate] = []

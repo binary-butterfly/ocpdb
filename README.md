@@ -102,6 +102,20 @@ docker compose run --rm flask python dev/mobilithek_helper/validate_datex2.py <s
 There is a matching algorithm which matches live data sources with bnetza sources. You can find details at
 [our matching docs](https://github.com/binary-butterfly/ocpdb/blob/main/docs/matching.md).
 
+### Source status: static and realtime
+
+Each source has a `static_status` and a `realtime_status`, which are independent of each other and follow the same
+semantics as in [ParkAPI](https://github.com/ParkenDD/park-api-v3#source-status-static-and-realtime):
+
+* `PROVISIONED`: the source has been created, but has not yet had a successful import. This is the initial state.
+* `ACTIVE`: the last import succeeded.
+* `FAILED`: the last import failed (for example because the upstream server was unreachable or returned invalid data).
+* `DISABLED`: this kind of import does not apply to the source. In practice this is used for the `realtime_status` of
+  sources which only provide static data, like `bnetza_api`.
+
+Realtime imports run as soon as there was at least one successful static import, even if the latest static import
+failed, because the locations of the last successful static import are still present.
+
 
 ## API documentation
 

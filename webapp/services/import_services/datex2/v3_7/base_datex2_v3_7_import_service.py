@@ -133,7 +133,7 @@ class BaseDatex2V37ImportService(BaseImportService, TariffGroupingMixin, ABC):
         source = self.get_source()
         last_modified = datetime.now(tz=timezone.utc)
 
-        if source.static_status != SourceStatus.ACTIVE:
+        if not source.has_static_data:
             return
 
         if self.config.get('use_realtime_push'):

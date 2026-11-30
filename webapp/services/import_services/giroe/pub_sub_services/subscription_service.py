@@ -67,9 +67,9 @@ class PubSubService(BaseService):
             )
             return
 
-        if source.static_status != SourceStatus.ACTIVE:
+        if not source.has_static_data:
             logger.error(
-                f'Wrong source status {source.static_status} for importing realtime data',
+                'You cannot use the pubsub service before a successful static data import',
                 extra={'attributes': {'type': LogMessageType.IMPORT_SOURCE}},
             )
             return
