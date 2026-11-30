@@ -81,6 +81,7 @@ from webapp.shared.datex2.v3_7.static.dedicated_parking_spaces_input import Dedi
 from webapp.shared.datex2.v3_7.static.electric_charging_point_input import ElectricChargingPointInput
 from webapp.shared.datex2.v3_7.static.energy_infrastructure_site_input import EnergyInfrastructureSiteInput
 from webapp.shared.datex2.v3_7.static.energy_infrastructure_station_input import EnergyInfrastructureStationInput
+from webapp.shared.datex2.v3_7.static.energy_product_g_input import EnergyProductGInput
 from webapp.shared.datex2.v3_7.static.location_reference_g_input import (
     LocationReferenceGInput as StaticLocationReferenceGInput,
 )
@@ -357,11 +358,12 @@ class Datex2V37JSONStaticMapper:
                 location.owner = owner
 
         for refill_point in energy_infrastructure_station.refillPoint:
-            self._apply_refill_point(refill_point, charge_station, location, source)
+            self._apply_refill_point(refill_point, energy_infrastructure_station, charge_station, location, source)
 
     def _apply_refill_point(
         self,
         refill_point: RefillPointGInput,
+        energy_infrastructure_station: EnergyInfrastructureStationInput,
         charge_station: ChargingStationUpdate,
         location: LocationUpdate,
         source: str,
@@ -377,7 +379,7 @@ class Datex2V37JSONStaticMapper:
         )
         charge_station.evses.append(evse)
 
-        self._apply_energy_mix(refill_point.aegiElectricChargingPoint, location)
+        self._apply_energy_mix(refill_point.aegiElectricChargingPoint, energy_infrastructure_station, location)
 
         if refill_point.aegiElectricChargingPoint.connector is UnsetValue:
             return
@@ -386,7 +388,7 @@ class Datex2V37JSONStaticMapper:
         for i, connector in enumerate(refill_point.aegiElectricChargingPoint.connector):
             self._apply_connector(connector, i, refill_point.aegiElectricChargingPoint, evse)
 
-        self._apply_energy_rates(refill_point.aegiElectricChargingPoint, evse, source)
+        self._apply_energy_rates(refill_point.aegiElectricChargingPoint, energy_infrastructure_station, evse, source)
 
     def _apply_connector(
         self,
@@ -429,58 +431,81 @@ class Datex2V37JSONStaticMapper:
         )
         evse.connectors.append(connector)
 
-    def _apply_energy_mix(self, charging_point: ElectricChargingPointInput, location: LocationUpdate):
-        if charging_point.energyProduct is UnsetValue:
-            return
-        for energy_product in charging_point.energyProduct:
-            electric_energy = energy_product.aegiElectricEnergy
-            if electric_energy is UnsetValue:
+    def _apply_energy_mix(
+        self,
+        charging_point: ElectricChargingPointInput,
+        energy_infrastructure_station: EnergyInfrastructureStationInput,
+        location: LocationUpdate,
+    ):
+        # Energy products are usually set at the charging point, but some sources set them at the station only,
+        # where they apply to all charging points of the station. So the station is the fallback.
+        for energy_products in (charging_point.energyProduct, energy_infrastructure_station.energyProduct):
+            if energy_products is UnsetValue:
                 continue
-            if electric_energy.isGreenEnergy is not UnsetValue:
-                if location.energy_mix is None:
-                    location.energy_mix = EnergyMixUpdate(is_green_energy=electric_energy.isGreenEnergy)
-                else:
-                    location.energy_mix.is_green_energy = electric_energy.isGreenEnergy
-                return
+            for energy_product in energy_products:
+                electric_energy = energy_product.aegiElectricEnergy
+                if electric_energy is UnsetValue:
+                    continue
+                if electric_energy.isGreenEnergy is not UnsetValue:
+                    if location.energy_mix is None:
+                        location.energy_mix = EnergyMixUpdate(is_green_energy=electric_energy.isGreenEnergy)
+                    else:
+                        location.energy_mix.is_green_energy = electric_energy.isGreenEnergy
+                    return
 
     def _apply_energy_rates(
         self,
         charging_point: ElectricChargingPointInput,
+        energy_infrastructure_station: EnergyInfrastructureStationInput,
         evse: EvseUpdate,
         source: str,
     ):
-        if charging_point.energyProduct is UnsetValue:
+        if charging_point.energyProduct is UnsetValue and energy_infrastructure_station.energyProduct is UnsetValue:
             return
+
+        # Energy rates are usually set at the charging point, but some sources (eg. Tesla, e-clearing.net) set them at
+        # the station only, where they apply to all charging points of the station. So the station is the fallback.
+        energy_rates = self._get_energy_rates(charging_point.energyProduct)
+        if not energy_rates:
+            energy_rates = self._get_energy_rates(energy_infrastructure_station.energyProduct)
 
         # A charging point can be offered under several energy rates (eg. ad-hoc and contract), so all
         # of them are collected. Rate ids are unique per charging point, but a source repeating one
         # would build two associations sharing a uid, which an EVSE cannot hold twice - so it is
-        # skipped and the first rate wins.
+        # skipped and the first rate wins. Station rates get unique uids per EVSE as the EVSE uid is part of it.
         tariff_association_updates: dict[str, TariffAssociationUpdate] = {}
 
-        for energy_product in charging_point.energyProduct:
-            electric_energy = energy_product.aegiElectricEnergy
-            if electric_energy is UnsetValue or electric_energy.energyRate is UnsetValue:
+        for energy_rate in energy_rates:
+            tariff_uid = sha256(f'{evse.uid}:{energy_rate.idG}'.encode()).hexdigest()[:32]
+            if tariff_uid in tariff_association_updates:
                 continue
-            for energy_rate in electric_energy.energyRate:
-                tariff_uid = sha256(f'{evse.uid}:{energy_rate.idG}'.encode()).hexdigest()[:32]
-                if tariff_uid in tariff_association_updates:
-                    continue
 
-                tariff_update = self._map_energy_rate(energy_rate, tariff_uid, source)
+            tariff_update = self._map_energy_rate(energy_rate, tariff_uid, source)
 
-                audience = self._rate_policy_audience_map.get(energy_rate.ratePolicy.value)
+            audience = self._rate_policy_audience_map.get(energy_rate.ratePolicy.value)
 
-                tariff_association_updates[tariff_uid] = TariffAssociationUpdate(
-                    uid=tariff_uid,
-                    source=source,
-                    audience=audience,
-                    start_date_time=energy_rate.lastUpdated,
-                    last_updated=energy_rate.lastUpdated,
-                    tariff=tariff_update,
-                )
+            tariff_association_updates[tariff_uid] = TariffAssociationUpdate(
+                uid=tariff_uid,
+                source=source,
+                audience=audience,
+                start_date_time=energy_rate.lastUpdated,
+                last_updated=energy_rate.lastUpdated,
+                tariff=tariff_update,
+            )
 
         evse.tariff_association = list(tariff_association_updates.values())
+
+    @staticmethod
+    def _get_energy_rates(energy_products: list[EnergyProductGInput] | UnsetValueType) -> list[EnergyRateInput]:
+        if energy_products is UnsetValue:
+            return []
+        return [
+            energy_rate
+            for energy_product in energy_products
+            if energy_product.aegiElectricEnergy is not UnsetValue
+            and energy_product.aegiElectricEnergy.energyRate is not UnsetValue
+            for energy_rate in energy_product.aegiElectricEnergy.energyRate
+        ]
 
     def _map_energy_rate(self, energy_rate: EnergyRateInput, tariff_uid: str, source: str) -> TariffUpdate:
         tariff_type = self._rate_policy_map.get(energy_rate.ratePolicy.value)
