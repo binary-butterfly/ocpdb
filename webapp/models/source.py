@@ -63,6 +63,14 @@ class Source(BaseModel):
     realtime_error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     @property
+    def has_static_data(self) -> bool:
+        """
+        True if there was at least one successful static import, which is required for realtime imports. A later
+        failed static import does not change this, as the data of the last successful import is still present.
+        """
+        return self.static_data_updated_at is not None
+
+    @property
     def combined_status(self) -> SourceStatus:
         if self.static_status != SourceStatus.ACTIVE or self.realtime_status in [
             SourceStatus.PROVISIONED,

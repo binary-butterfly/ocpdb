@@ -44,11 +44,15 @@ source_schema = JsonSchema(
         ),
         'static_status': EnumField(
             enum=SourceStatus,
-            description='Status of static data import.',
+            description='Status of static data import. PROVISIONED: the source has been created, but has not yet had '
+            'a successful static import. ACTIVE: the last static import succeeded. FAILED: the last static import failed. '
+            'DISABLED: static imports do not apply to this source.',
         ),
         'realtime_status': EnumField(
             enum=SourceStatus,
-            description='Status of realtime data import.',
+            description='Status of realtime data import. PROVISIONED: the source has been created, but has not yet had '
+            'a successful realtime import. ACTIVE: the last realtime import succeeded. FAILED: the last realtime import failed. '
+            'DISABLED: realtime imports do not apply to this source.',
         ),
         'static_error_count': IntegerField(minimum=0, description='Number of consecutive static import errors.'),
         'realtime_error_count': IntegerField(minimum=0, description='Number of consecutive realtime import errors.'),

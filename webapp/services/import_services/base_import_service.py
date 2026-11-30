@@ -611,11 +611,21 @@ class BaseImportService(BaseService, RemoteMixin, ABC):
             return self.source_repository.fetch_source_by_uid(self.source_info.uid)
         except ObjectNotFoundException:
             source = Source()
-            for key, value in self.source_info.to_dict().items():
-                setattr(source, key, value)
+            self.apply_source_info(source)
             self.source_repository.save_source(source)
 
             return source
+
+    def apply_source_info(self, source: Source):
+        """
+        Applies the static source info to the source. Sources which never provide realtime data get the realtime
+        status DISABLED, as realtime imports do not apply to them.
+        """
+        for key, value in self.source_info.to_dict().items():
+            setattr(source, key, value)
+
+        if self.source_info.has_realtime_data is False:
+            source.realtime_status = SourceStatus.DISABLED
 
     def update_source(
         self,
@@ -627,22 +637,29 @@ class BaseImportService(BaseService, RemoteMixin, ABC):
         realtime_status: SourceStatus | None = None,
         realtime_data_updated_at: datetime | None = None,
     ):
-        for key, value in self.source_info.to_dict().items():
-            setattr(source, key, value)
+        """
+        Updates the source status. Static and realtime status are independent of each other and always describe the
+        last static or realtime import: ACTIVE if it succeeded, FAILED if it failed. Passing an error count means that
+        the import succeeded, so it implies the status ACTIVE.
+        """
+        # A passed error count means a successful import
+        if static_error_count is not None:
+            source.static_error_count = static_error_count
+            static_status = static_status or SourceStatus.ACTIVE
+        if realtime_error_count is not None:
+            source.realtime_error_count = realtime_error_count
+            realtime_status = realtime_status or SourceStatus.ACTIVE
 
         if static_status is not None:
             source.static_status = static_status
+            if static_status == SourceStatus.ACTIVE:
+                source.static_data_updated_at = static_data_updated_at or datetime.now(tz=timezone.utc)
         if realtime_status is not None:
             source.realtime_status = realtime_status
+            if realtime_status == SourceStatus.ACTIVE:
+                source.realtime_data_updated_at = realtime_data_updated_at or datetime.now(tz=timezone.utc)
 
-        if static_error_count is not None:
-            source.static_data_updated_at = static_data_updated_at or datetime.now(tz=timezone.utc)
-            source.static_error_count = static_error_count
-            source.static_status = SourceStatus.ACTIVE
-        if realtime_error_count is not None:
-            source.realtime_data_updated_at = realtime_data_updated_at or datetime.now(tz=timezone.utc)
-            source.realtime_error_count = realtime_error_count
-            if source.static_status == SourceStatus.ACTIVE:
-                source.realtime_status = SourceStatus.ACTIVE
+        # Applied last, so that static-only sources always stay DISABLED for realtime
+        self.apply_source_info(source)
 
         self.source_repository.save_source(source)

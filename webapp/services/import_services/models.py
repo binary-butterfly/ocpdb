@@ -51,9 +51,15 @@ class SourceInfo:
     # Attribution fields are always passed on, even if None, so that removing an attribution in code also
     # removes it from already existing sources.
     _nullable_keys = ('attribution_license', 'attribution_url', 'attribution_contributor')
+    # Keys which describe the source behaviour, but are not stored at the source model
+    _excluded_keys = ('has_realtime_data',)
 
     def to_dict(self) -> dict:
-        return {key: value for key, value in asdict(self).items() if value is not None or key in self._nullable_keys}
+        return {
+            key: value
+            for key, value in asdict(self).items()
+            if key not in self._excluded_keys and (value is not None or key in self._nullable_keys)
+        }
 
 
 @dataclass(kw_only=True)
