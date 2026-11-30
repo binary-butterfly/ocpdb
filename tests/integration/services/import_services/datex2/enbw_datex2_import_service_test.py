@@ -16,6 +16,7 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from pathlib import Path
 import pytest
 from requests_mock import Mocker
 
+from tests.integration.services.import_services.datex2.helpers import add_evse_id_external_identifier
 from webapp.common.sqlalchemy import SQLAlchemy
 from webapp.dependencies import dependencies
 from webapp.models import Business, ChargingStation, Connector, Evse, Location, Tariff, TariffAssociation
@@ -161,6 +163,45 @@ def test_enbw_datex2_realtime_import(db: SQLAlchemy, requests_mock: Mocker) -> N
     evse_unchanged = db.session.query(Evse).filter(Evse.uid == 'DE*EBW*E916701*2').first()
     assert evse_unchanged is not None
     assert evse_unchanged.status == EvseStatus.UNKNOWN
+
+
+def test_enbw_datex2_evse_id_from_external_identifier_survives_realtime_import(
+    db: SQLAlchemy,
+    requests_mock: Mocker,
+) -> None:
+    """
+    If a charging point publishes an external identifier of type evseId, it is the EVSE ID, while idG stays the uid
+    the realtime feed references. A realtime status update must not overwrite the EVSE ID with idG again.
+    """
+    static_data = json.loads(_load_test_data('datex2_enbw_static_reduced.json'))
+    add_evse_id_external_identifier(static_data, refill_point_id='DE*EBW*E914082*1', evse_id='DEEBWE9140821')
+
+    requests_mock.get(STATIC_SUBSCRIPTION_URL, status_code=200, json=static_data)
+    requests_mock.get(
+        REALTIME_SUBSCRIPTION_URL,
+        status_code=200,
+        text=_load_test_data('datex2_enbw_realtime_reduced.json'),
+        headers={
+            'Content-Type': 'application/json',
+            'Last-Modified': 'Sat, 19 Apr 2026 10:00:00 GMT',
+        },
+    )
+
+    enbw_service: EnBWDatex2ImportService = dependencies.get_import_services().importer_by_uid['datex2_enbw']
+    enbw_service.fetch_static_data()
+
+    evse = db.session.query(Evse).filter(Evse.uid == 'DE*EBW*E914082*1').one()
+    # Stored as delivered, without normalizing the compact form
+    assert evse.evse_id == 'DEEBWE9140821'
+    # Charging points without external identifier fall back to idG
+    assert db.session.query(Evse).filter(Evse.uid == 'DE*EBW*E914082*2').one().evse_id == 'DE*EBW*E914082*2'
+
+    enbw_service.fetch_realtime_data()
+    db.session.expire_all()
+
+    evse = db.session.query(Evse).filter(Evse.uid == 'DE*EBW*E914082*1').one()
+    assert evse.status == EvseStatus.CHARGING
+    assert evse.evse_id == 'DEEBWE9140821'
 
 
 def _mock_static(requests_mock: Mocker) -> None:

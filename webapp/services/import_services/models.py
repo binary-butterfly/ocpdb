@@ -474,7 +474,9 @@ class EvseUpdate(BaseUpdate):
 @dataclass(kw_only=True)
 class EvseRealtimeUpdate(BaseUpdate):
     uid: str
-    evse_id: str
+    # Optional, because some realtime sources just reference the EVSE by uid. If it's None, the EVSE ID from the static
+    # data is kept.
+    evse_id: str | None = None
     status: EvseStatus
     last_updated: datetime | None = None
     status_last_updated: datetime | None = None

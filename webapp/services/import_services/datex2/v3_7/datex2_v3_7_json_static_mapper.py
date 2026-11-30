@@ -371,9 +371,15 @@ class Datex2V37JSONStaticMapper:
         if refill_point.aegiElectricChargingPoint is UnsetValue:
             return
 
+        # idG is the supplier's internal id, which the realtime feed references, so it stays the uid. The EVSE ID
+        # printed on the charger is published as external identifier, if present.
         evse = EvseUpdate(
             uid=refill_point.aegiElectricChargingPoint.idG,
-            evse_id=refill_point.aegiElectricChargingPoint.idG,
+            evse_id=self._get_external_identifier(
+                refill_point.aegiElectricChargingPoint.externalIdentifier,
+                TypeOfIdentifierEnumExtensionTypeG.EVSEID,
+            )
+            or refill_point.aegiElectricChargingPoint.idG,
             last_updated=refill_point.aegiElectricChargingPoint.lastUpdated or charge_station.last_updated,
             connectors=[],
         )
@@ -777,8 +783,9 @@ class Datex2V37JSONStaticMapper:
             return None
 
         return EvseRealtimeUpdate(
+            # The realtime feed just references the static EVSE by idG, so it must not touch the EVSE ID taken from the
+            # static data.
             uid=refill_point_status.reference.idG,
-            evse_id=refill_point_status.reference.idG,
             status=status,
             last_updated=None if refill_point_status.lastUpdated is UnsetValue else refill_point_status.lastUpdated,
         )

@@ -193,7 +193,7 @@ physical charging outlet that can serve one vehicle at a time.
 
 | Field                          | Type                                      | Cardinality | Mapping                      | Comment                                                                                   |
 |--------------------------------|-------------------------------------------|-------------|------------------------------|-------------------------------------------------------------------------------------------|
-| idG                            | string                                    | 1           | evse.uid                     | Also mapped to evse.evse_id                                                               |
+| idG                            | string                                    | 1           | evse.uid                     | Also mapped to evse.evse_id if there is no `evseId` external identifier                   |
 | versionG                       | string                                    | 1           |                              | Not mapped                                                                                |
 | name                           | [MultilingualString](#MultilingualString) | ?           |                              | Not mapped                                                                                |
 | alias                          | [MultilingualString](#MultilingualString) | *           |                              | Not mapped                                                                                |
@@ -212,7 +212,7 @@ physical charging outlet that can serve one vehicle at a time.
 | availableChargingPower         | float                                     | *           | connector.max_electric_power | Fallback when connector-level `maxPowerAtSocket` is 0, first value used, cast to int      |
 | chargingMode                   | ChargingModeEnum                          | ?           |                              | Not mapped                                                                                |
 | smartRechargingServices        | SmartRechargingServicesEnum               | *           |                              | Not mapped                                                                                |
-| externalIdentifier             | [ExternalIdentifier](#ExternalIdentifier) | *           |                              | Not mapped                                                                                |
+| externalIdentifier             | [ExternalIdentifier](#ExternalIdentifier) | *           | evse.evse_id                 | `evseId` extracted via `extendedValueG` and stored as delivered                           |
 | informationWebsite             | UrlLink                                   | *           |                              | Not mapped                                                                                |
 | photoUrl                       | UrlLink                                   | *           |                              | Not mapped                                                                                |
 | photo                          | Image                                     | *           |                              | Not mapped                                                                                |
@@ -614,7 +614,7 @@ Both `RefillPointStatusInput` and `ElectricChargingPointStatusInput` share these
 
 | Field                    | Type                                                     | Cardinality | Mapping                | Comment                              |
 |--------------------------|----------------------------------------------------------|-------------|------------------------|--------------------------------------|
-| reference.idG            | string                                                   | 1           | evse.uid, evse.evse_id | References the static EVSE by its ID |
+| reference.idG            | string                                                   | 1           | evse.uid               | References the static EVSE by uid    |
 | status                   | [RefillPointStatusEnum](#RefillPointStatusEnum-realtime) | 1           | evse.status            | See mapping table below              |
 | lastUpdated              | string (datetime)                                        | ?           | evse.last_updated      |                                      |
 | openingStatus            | OpeningStatusEnum                                        | ?           |                        | Not mapped                           |

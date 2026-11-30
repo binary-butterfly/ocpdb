@@ -16,12 +16,14 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import json
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from requests_mock import Mocker
 
+from tests.integration.services.import_services.datex2.helpers import add_evse_id_external_identifier
 from webapp.common.sqlalchemy import SQLAlchemy
 from webapp.dependencies import dependencies
 from webapp.models import Business, ChargingStation, Connector, Evse, Location, Tariff, TariffAssociation
@@ -147,6 +149,26 @@ def test_giroe_datex2_static_import_maps_evse_and_connector(
     assert {association.audience for association in evse.tariff_associations} == {TariffAudience.AD_HOC_PAYMENT}
     assert len({association.tariff_id for association in evse.tariff_associations}) == 2
     assert len(evse.connectors) == 1
+
+
+def test_giroe_datex2_static_import_maps_evse_id_from_external_identifier(
+    db: SQLAlchemy,
+    requests_mock: Mocker,
+) -> None:
+    """
+    If a charging point publishes an external identifier of type evseId, it becomes the EVSE ID, while idG stays the
+    uid.
+    """
+    static_data = json.loads(_load_test_data('datex2_giroe_static_reduced.json'))
+    add_evse_id_external_identifier(static_data, refill_point_id='10338', evse_id='DE*GEF*E10338')
+    requests_mock.get(STATIC_SUBSCRIPTION_URL, status_code=200, json=static_data)
+
+    dependencies.get_import_services().importer_by_uid[SOURCE_UID].fetch_static_data()
+
+    evse = db.session.query(Evse).filter(Evse.uid == '10338').one()
+    assert evse.evse_id == 'DE*GEF*E10338'
+    # Charging points without external identifier fall back to idG
+    assert db.session.query(Evse).filter(Evse.uid == '20842').one().evse_id == '20842'
 
 
 def test_giroe_datex2_static_import_skips_duplicated_energy_rate_id(
