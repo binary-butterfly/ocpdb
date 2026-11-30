@@ -182,7 +182,7 @@ An `energyInfrastructureStation` maps to a `ChargingStation`. Multiple stations 
 | energyDistributor                      | [OrganisationG](#OrganisationG)                                             | ?           |                                           | Not mapped                                                                                    |
 | mobilityServiceProvider                | [OrganisationG](#OrganisationG)                                             | *           |                                           | Not mapped                                                                                    |
 | roamingPlatform                        | [OrganisationG](#OrganisationG)                                             | *           |                                           | Not mapped                                                                                    |
-| electricEnergy                         | [ElectricEnergy](#ElectricEnergy)                                           | *           |                                           | Not mapped at station level (taken from charging point)                                       |
+| electricEnergy                         | [ElectricEnergy](#ElectricEnergy)                                           | *           |                                           | Fallback if not set at the charging point, see below                                          |
 | refillPoint                            | [RefillPointG](#refillPoint--aegiElectricChargingPoint)                     | *           | charge_station.evses                      | Contains the charging points, see below                                                       |
 
 
@@ -325,8 +325,10 @@ DATEX II `connectorType` maps to OCPI `ConnectorType`.
 # ElectricEnergy
 
 The `electricEnergy` provides energy product, energy mix, and pricing information. It is available at station and
-charging point level. Energy mix is mapped at the charging point level to the location. Tariff information is mapped at
-the charging point level to the EVSE.
+charging point level. Energy mix is mapped to the location, tariff information to the EVSE. Both are taken from the
+charging point level. If the charging point has no energy mix or no energy rate, the station level is used as fallback
+and applies to all charging points of the station (eg. Tesla and e-clearing.net only provide energy rates at station
+level).
 
 | Field                     | Type                                      | Cardinality | Mapping                    | Comment                                          |
 |---------------------------|-------------------------------------------|-------------|----------------------------|--------------------------------------------------|
