@@ -103,6 +103,7 @@ class ChargingStation(BaseModel):
     __table_args__ = (
         # Includes the id, so that the tiles can join location -> charging_station -> evse with an index-only scan.
         Index('ix_charging_station_location_id', 'location_id', postgresql_include=['id']),
+        Index('ix_charging_station_modified', 'modified'),
     )
 
     location_id: Mapped[int] = mapped_column(
@@ -220,6 +221,7 @@ class ChargingStation(BaseModel):
 
         if not strict:
             result['original_uid'] = self.uid
+            result['modified_at'] = self.modified
             if self.go_live_date:
                 result['go_live_date'] = self.go_live_date
 

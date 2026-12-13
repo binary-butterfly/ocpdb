@@ -99,6 +99,12 @@ charging_station_schema = JsonSchema(
         'last_updated': DateTimeField(
             description='Timestamp when this ChargingStation or one of its EVSEs was last updated (or created).',
         ),
+        'modified_at': DateTimeField(
+            required=False,
+            description='Non-standard: timestamp when the OCPDB representation of this ChargingStation was modified '
+            'the last time, including its EVSEs and Connectors. Can be used for incremental requests via '
+            'modified_since. Omitted at strict mode.',
+        ),
     },
 )
 

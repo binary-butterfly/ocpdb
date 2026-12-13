@@ -40,8 +40,8 @@ class BaseModel(db.Model):
     modified: Mapped[datetime] = mapped_column(
         UtcDateTime(),
         nullable=False,
-        default=datetime.now(tz=timezone.utc),
-        onupdate=datetime.now(tz=timezone.utc),
+        default=lambda: datetime.now(tz=timezone.utc),
+        onupdate=lambda: datetime.now(tz=timezone.utc),
     )
 
     def to_dict(self, fields: list[str] | None = None, ignore: list[str] | None = None) -> dict:

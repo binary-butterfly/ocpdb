@@ -83,6 +83,7 @@ def test_bnetza_excel_import(db: SQLAlchemy, requests_mock: Mocker) -> None:
         'publish': True,
         'time_zone': 'Europe/Berlin',
         'last_updated': ANY,
+        'modified_at': ANY,
         'terms_and_conditions': None,
         'charging_when_closed': None,
         'energy_mix': None,
@@ -109,6 +110,7 @@ def test_bnetza_excel_import(db: SQLAlchemy, requests_mock: Mocker) -> None:
         'presence': PresenceStatus.PRESENT,
         'physical_reference': None,
         'last_updated': ANY,
+        'modified_at': ANY,
         'status_last_updated': ANY,
         'max_reservation': None,
         'parking_restrictions': [],
@@ -131,5 +133,6 @@ def test_bnetza_excel_import(db: SQLAlchemy, requests_mock: Mocker) -> None:
         'max_amperage': 230,
         'max_electric_power': 22000,
         'last_updated': ANY,
+        'modified_at': ANY,
         'terms_and_conditions': None,
     }

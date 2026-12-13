@@ -102,6 +102,14 @@ class LocationApiSearchQuery(LocationSearchQuery, SortingMixin, OffsetPagination
             target_timezone=timezone.utc,
         ),
     )
+    modified_since: datetime | None = (
+        SearchParamSince('modified'),
+        DateTimeValidator(
+            DateTimeFormat.LOCAL_OR_UTC,
+            local_timezone=timezone.utc,
+            target_timezone=timezone.utc,
+        ),
+    )
 
     # Pagination
     limit: int = PaginationLimitValidator(optional=False, max_value=1000000), Default(100)

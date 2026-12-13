@@ -116,6 +116,27 @@ semantics as in [ParkAPI](https://github.com/ParkenDD/park-api-v3#source-status-
 Realtime imports run as soon as there was at least one successful static import, even if the latest static import
 failed, because the locations of the last successful static import are still present.
 
+### Incremental requests: `modified_at` and `modified_since`
+
+Similar to [ParkAPI](https://github.com/ParkenDD/park-api-v3), the OCPI endpoints for locations, charging stations,
+EVSEs, connectors, tariffs and tariff associations return a non-standard field `modified_at` (omitted at
+`strict=true`), which is the last time the OCPDB representation of this object changed. The filter `modified_since`
+returns all objects which were modified at or after the given datetime.
+
+`modified_at` covers everything which is part of the output of an object:
+
+* Changes of connectors, EVSEs and charging stations, including added and removed ones, count as changes of all their
+  parents, so a location is modified as soon as any of its charging stations, EVSEs or connectors is modified.
+* Changes of a charging station count as changes of its EVSEs, as EVSEs contain charging station fields.
+* Changes of a tariff count as changes of its tariff associations, as OCPI 2.2 tariffs are tariff associations merged
+  with their tariff.
+* Setting a field to its current value does not count as modification.
+
+A client can therefore remember the highest `modified_at` it received and use it as `modified_since` at the next
+request. As `modified_at` is set when a change is written, but becomes visible when the transaction commits, it's
+recommended to subtract a short safety margin (e.g. one minute) and deduplicate by `id`. Deleted objects are not part of
+the result.
+
 
 ## API documentation
 

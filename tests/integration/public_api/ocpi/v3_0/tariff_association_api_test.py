@@ -72,6 +72,7 @@ def test_get_ocpi_30_tariff_association(
         'connectors': [],
         'start_date_time': ANY,
         'last_updated': ANY,
+        'modified_at': ANY,
     }
 
 

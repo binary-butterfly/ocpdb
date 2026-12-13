@@ -16,6 +16,8 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+# Registers the session listener which keeps the modified timestamps up to date
+from . import modified_propagation  # noqa: F401
 from .business import Business
 from .charging_station import ChargingStation
 from .connector import Connector

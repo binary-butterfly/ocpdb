@@ -1,5 +1,15 @@
 # Changelog
 
+# Upcoming
+
+## Features
+
+* [`modified_since` filter for OCPI endpoints](https://github.com/binary-butterfly/ocpdb/issues/308)
+
+## Fixes
+
+* `modified` timestamps were set to the process start time instead of the time of the change
+
 # 2.17.1
 
 Released 2026-11-30

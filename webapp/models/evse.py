@@ -98,6 +98,7 @@ class Evse(BaseModel):
             postgresql_where=text("status <> 'STATIC'"),
         ),
         Index('ix_evse_status_last_updated', 'status_last_updated'),
+        Index('ix_evse_modified', 'modified'),
         # Includes the columns the tiles aggregate, so they can be read with an index-only scan.
         Index(
             'ix_evse_charging_station_id',
@@ -202,5 +203,6 @@ class Evse(BaseModel):
 
         if not strict:
             result['original_uid'] = self.uid
+            result['modified_at'] = self.modified
 
         return result

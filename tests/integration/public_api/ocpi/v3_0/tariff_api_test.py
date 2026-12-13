@@ -55,6 +55,7 @@ def test_get_ocpi_30_tariff(
         'currency': 'EUR',
         'elements': [],
         'last_updated': ANY,
+        'modified_at': ANY,
     }
 
 

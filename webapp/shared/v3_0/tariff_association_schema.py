@@ -67,6 +67,11 @@ tariff_association_schema = JsonSchema(
         ),
         'start_date_time': DateTimeField(description='The time when this tariff association becomes active.'),
         'last_updated': DateTimeField(description='Timestamp when this TariffAssociation was last updated.'),
+        'modified_at': DateTimeField(
+            required=False,
+            description='Non-standard: timestamp when the OCPDB representation of this TariffAssociation was modified '
+            'the last time. Can be used for incremental requests via modified_since.',
+        ),
     },
 )
 

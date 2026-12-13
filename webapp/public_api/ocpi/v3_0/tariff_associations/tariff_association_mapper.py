@@ -34,6 +34,7 @@ class TariffAssociationMapper:
             'tariff_id': str(tariff_association.tariff_id),
             'start_date_time': tariff_association.start_date_time.isoformat(),
             'last_updated': tariff_association.last_updated.isoformat(),
+            'modified_at': tariff_association.modified.isoformat() if tariff_association.modified else None,
         }
 
         if tariff_association.audience is not None:

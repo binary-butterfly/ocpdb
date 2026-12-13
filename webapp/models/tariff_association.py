@@ -37,7 +37,10 @@ if TYPE_CHECKING:
 
 class TariffAssociation(BaseModel):
     __tablename__ = 'tariff_association'
-    __table_args__ = (Index('ix_tariff_association_uid_source', 'uid', 'source'),)
+    __table_args__ = (
+        Index('ix_tariff_association_uid_source', 'uid', 'source'),
+        Index('ix_tariff_association_modified', 'modified'),
+    )
 
     tariff: Mapped['Tariff'] = relationship('Tariff', back_populates='tariff_associations')
     tariff_id: Mapped[int] = mapped_column(
