@@ -46,6 +46,10 @@ class BaseConfig:
     # without being parsed or validated on the request thread, so large payloads never block it.
     DATEX2_SYNC_MAX_CONTENT_LENGTH = 250 * 1024
 
+    # If enabled, every error at the DATEX II realtime push endpoint (including client errors and an unavailable
+    # database) is answered with HTTP 503, because Mobilithek interrupts subscriptions on other error codes.
+    DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE = True
+
     PUBLIC_IMAGE_PATH = '/data/images'
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
