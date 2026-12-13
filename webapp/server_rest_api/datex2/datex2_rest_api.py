@@ -17,13 +17,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 import json
+import logging
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from http import HTTPStatus
 from pathlib import Path
 from uuid import uuid4
 
-from flask import Response
+from flask import Response, jsonify
 from flask_openapi.decorator import (
     ErrorResponse,
     Parameter,
@@ -37,8 +38,10 @@ from flask_openapi.decorator import (
 from flask_openapi.schema import StringField
 
 from webapp.common.celery import CeleryHelper
+from webapp.common.error_handling import BaseErrorHandler
+from webapp.common.logging.models import LogMessageType
 from webapp.common.response import empty_json_response
-from webapp.common.rest import BaseMethodView
+from webapp.common.rest import BaseMethodView, RestApiErrorHandler
 from webapp.common.rest.exceptions import InputValidationException
 from webapp.common.server_auth import skip_basic_auth
 from webapp.dependencies import dependencies
@@ -47,6 +50,8 @@ from webapp.services.import_services.exceptions import ImportException
 from webapp.services.import_services.import_celery import datex2_v3_5_realtime_import_by_file
 
 from .datex2_handler import Datex2Handler
+
+logger = logging.getLogger(__name__)
 
 
 class Datex2ImportBlueprint(ServerApiBaseBlueprint):
@@ -64,6 +69,10 @@ class Datex2ImportBlueprint(ServerApiBaseBlueprint):
                 **self.get_base_handler_dependencies(),
             ),
             celery_helper=dependencies.get_celery_helper(),
+            error_handler=RestApiErrorHandler(
+                db_session=dependencies.get_db_session(),
+                debug=bool(dependencies.get_config_helper().get('DEBUG', False)),
+            ),
         )
         self.add_url_rule(
             '/v3.5/<source_uid>/realtime',
@@ -83,10 +92,48 @@ class Datex2BaseMethodView(BaseMethodView):
 class Datex2RealtimeMethodView(Datex2BaseMethodView):
     decorators = [skip_basic_auth]
     celery_helper: CeleryHelper
+    error_handler: BaseErrorHandler
 
-    def __init__(self, *args, celery_helper: CeleryHelper, **kwargs):
+    def __init__(self, *args, celery_helper: CeleryHelper, error_handler: BaseErrorHandler, **kwargs):
         super().__init__(*args, **kwargs)
         self.celery_helper = celery_helper
+        self.error_handler = error_handler
+
+    def dispatch_request(self, *args, **kwargs) -> tuple[Response, HTTPStatus]:
+        try:
+            return super().dispatch_request(*args, **kwargs)
+        except Exception as error:
+            if not self.config_helper.get('DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE', True):
+                raise
+
+            return self._service_unavailable_response(error)
+
+    def _service_unavailable_response(self, error: Exception) -> tuple[Response, HTTPStatus]:
+        """
+        Mobilithek interrupts subscriptions on HTTP errors other than 503, so every error is mapped to HTTP 503. The
+        error body of the regular error handler is kept if possible. As the regular error handler needs the database
+        (eg for rolling back the transaction), there is a fallback body which does not depend on anything.
+        """
+        try:
+            result = self.error_handler.handle_error(error)
+            if result is not None:
+                response, _ = result
+                return response, HTTPStatus.SERVICE_UNAVAILABLE
+        except Exception as handler_error:
+            logger.error(
+                f'error handler failed with {handler_error!r} while handling {error!r}',
+                extra={'attributes': {'type': LogMessageType.EXCEPTION}},
+            )
+
+        return (
+            jsonify({
+                'error': {
+                    'code': 'service_unavailable',
+                    'message': 'The service is temporarily unavailable.',
+                },
+            }),
+            HTTPStatus.SERVICE_UNAVAILABLE,
+        )
 
     def head(self, source_uid: str) -> tuple[Response, HTTPStatus]:
         last_modified = self.datex2_handler.get_last_modified(
@@ -124,7 +171,20 @@ class Datex2RealtimeMethodView(Datex2BaseMethodView):
                 http_status=HTTPStatus.OK,
                 description='Realtime payload accepted for asynchronous processing.',
             ),
-            ErrorResponse(error_codes=[HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED, HTTPStatus.NOT_FOUND]),
+            ErrorResponse(
+                error_codes=[
+                    HTTPStatus.BAD_REQUEST,
+                    HTTPStatus.UNAUTHORIZED,
+                    HTTPStatus.NOT_FOUND,
+                    (
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        (
+                            'If `DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE` is enabled (default), all errors are '
+                            'returned as HTTP 503, because Mobilithek interrupts subscriptions on other error codes.'
+                        ),
+                    ),
+                ],
+            ),
         ],
     )
     def post(self, source_uid: str) -> tuple[Response, HTTPStatus]:

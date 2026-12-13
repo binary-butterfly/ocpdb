@@ -25,6 +25,7 @@ from unittest.mock import patch
 
 import pytest
 from requests_mock import Mocker
+from sqlalchemy.exc import OperationalError
 
 from tests.integration.helpers import OpenApiFlaskClient
 from webapp.common.sqlalchemy import SQLAlchemy
@@ -109,6 +110,20 @@ def stubbed_celery_delay():
     """
     with patch.object(dependencies.get_celery_helper(), 'delay') as mock_delay:
         yield mock_delay
+
+
+@pytest.fixture
+def push_errors_as_service_unavailable_disabled():
+    """
+    Disable DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE so tests can assert on the original HTTP error codes.
+    """
+    config = dependencies.get_config_helper().get_config()
+    original = config.get('DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE')
+    config['DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE'] = False
+    try:
+        yield
+    finally:
+        config['DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE'] = original
 
 
 class Datex2RealtimeImportApiV35Test:
@@ -522,6 +537,7 @@ class Datex2RealtimeImportApiV35Test:
     @staticmethod
     def test_push_realtime_v35_invalid_payload_returns_400(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
         requests_mock: Mocker,
         isolated_datex2_dir: Path,
@@ -545,6 +561,7 @@ class Datex2RealtimeImportApiV35Test:
     @staticmethod
     def test_push_realtime_v35_empty_body_returns_400(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
         isolated_datex2_dir: Path,
         stubbed_celery_delay,
@@ -562,6 +579,7 @@ class Datex2RealtimeImportApiV35Test:
     @staticmethod
     def test_push_realtime_v35_invalid_api_key_does_not_persist(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
         isolated_datex2_dir: Path,
         stubbed_celery_delay,
@@ -581,6 +599,7 @@ class Datex2RealtimeImportApiV35Test:
     @staticmethod
     def test_push_realtime_v35_missing_key_is_unauthorized(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
         isolated_datex2_dir: Path,
         stubbed_celery_delay,
@@ -599,6 +618,7 @@ class Datex2RealtimeImportApiV35Test:
     @staticmethod
     def test_push_realtime_v35_unknown_source(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
         isolated_datex2_dir: Path,
         stubbed_celery_delay,
@@ -661,6 +681,7 @@ class Datex2RealtimeImportApiV35HeadTest:
     @staticmethod
     def test_head_realtime_v35_invalid_key_is_unauthorized(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
     ) -> None:
         response = test_client.head(
@@ -672,6 +693,7 @@ class Datex2RealtimeImportApiV35HeadTest:
     @staticmethod
     def test_head_realtime_v35_missing_key_is_unauthorized(
         db: SQLAlchemy,
+        push_errors_as_service_unavailable_disabled,
         test_client: OpenApiFlaskClient,
     ) -> None:
         response = test_client.head(
@@ -679,3 +701,140 @@ class Datex2RealtimeImportApiV35HeadTest:
         )
 
         assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+class Datex2RealtimeImportApiV35ServiceUnavailableTest:
+    """
+    With DATEX2_PUSH_ERRORS_AS_SERVICE_UNAVAILABLE enabled (default), every error is answered with HTTP 503, because
+    Mobilithek interrupts subscriptions on other error codes.
+    """
+
+    @staticmethod
+    def test_push_realtime_v35_invalid_payload_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        requests_mock: Mocker,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+    ) -> None:
+        _import_static_data(requests_mock)
+
+        response = test_client.post(
+            path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key={API_KEY}',
+            json={},
+        )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        # The original error is kept in the body
+        assert response.json['error']['code'] == 'validation_error'
+        assert list(isolated_datex2_dir.iterdir()) == []
+        stubbed_celery_delay.assert_not_called()
+
+    @staticmethod
+    def test_push_realtime_v35_invalid_api_key_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+    ) -> None:
+        response = test_client.post(
+            path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key=wrong-key',
+            json=_load_test_data('datex2_enbw_realtime_reduced.json'),
+        )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        assert list(isolated_datex2_dir.iterdir()) == []
+        stubbed_celery_delay.assert_not_called()
+
+    @staticmethod
+    def test_push_realtime_v35_unknown_source_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+    ) -> None:
+        response = test_client.post(
+            path=f'/api/server/v1/datex/v3.5/does_not_exist/realtime?key={API_KEY}',
+            json={},
+        )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+    @staticmethod
+    def test_head_realtime_v35_invalid_key_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+    ) -> None:
+        response = test_client.head(
+            path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key=wrong',
+        )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+    @staticmethod
+    def test_push_realtime_v35_unhandled_exception_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        requests_mock: Mocker,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+    ) -> None:
+        _import_static_data(requests_mock)
+        importer = dependencies.get_import_services().importer_by_uid[SOURCE_UID]
+
+        with patch.object(importer, 'validate_realtime_data', side_effect=RuntimeError('boom')):
+            response = test_client.post(
+                path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key={API_KEY}',
+                json=_load_test_data('datex2_enbw_realtime_reduced.json'),
+            )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        assert response.json['error']['code'] == 'internal_server_error'
+
+    @staticmethod
+    def test_push_realtime_v35_missing_database_returns_503(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        requests_mock: Mocker,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+    ) -> None:
+        """
+        If the database is gone, even the regular error handler fails at rolling back the transaction. The endpoint
+        has to answer with HTTP 503 nevertheless.
+        """
+        _import_static_data(requests_mock)
+        importer = dependencies.get_import_services().importer_by_uid[SOURCE_UID]
+        database_error = OperationalError('SELECT 1', {}, Exception('connection refused'))
+
+        with (
+            patch.object(importer, 'get_source', side_effect=database_error),
+            patch.object(db.session, 'rollback', side_effect=database_error),
+        ):
+            response = test_client.post(
+                path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key={API_KEY}',
+                json=_load_test_data('datex2_enbw_realtime_reduced.json'),
+            )
+
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        assert response.json['error']['code'] == 'service_unavailable'
+
+    @staticmethod
+    def test_push_realtime_v35_disabled_mode_keeps_internal_server_error(
+        db: SQLAlchemy,
+        test_client: OpenApiFlaskClient,
+        requests_mock: Mocker,
+        isolated_datex2_dir: Path,
+        stubbed_celery_delay,
+        push_errors_as_service_unavailable_disabled,
+    ) -> None:
+        _import_static_data(requests_mock)
+        importer = dependencies.get_import_services().importer_by_uid[SOURCE_UID]
+
+        with patch.object(importer, 'validate_realtime_data', side_effect=RuntimeError('boom')):
+            response = test_client.post(
+                path=f'/api/server/v1/datex/v3.5/{SOURCE_UID}/realtime?key={API_KEY}',
+                json=_load_test_data('datex2_enbw_realtime_reduced.json'),
+            )
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
