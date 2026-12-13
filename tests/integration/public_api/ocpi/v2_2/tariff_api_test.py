@@ -71,6 +71,7 @@ def test_get_ocpi_22_tariff(
         'elements': [],
         'start_date_time': ANY,
         'last_updated': ANY,
+        'modified_at': ANY,
     }
 
 

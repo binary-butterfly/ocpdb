@@ -128,6 +128,13 @@ class Ocpi30ConnectorListMethodView(Ocpi30ConnectorBaseMethodView):
                 example='2023-01-01T00:00:00Z',
                 description='Filter Connectors updated since this timestamp',
             ),
+            Parameter(
+                'modified_since',
+                schema=DateTimeField(),
+                example='2023-01-01T00:00:00Z',
+                description='Just return Connectors which were modified at OCPDB at or after this timestamp, see field '
+                'modified_at.',
+            ),
             Parameter('limit', schema=IntegerField(maximum=1000, required=False, default=100)),
             Parameter(
                 'strict',

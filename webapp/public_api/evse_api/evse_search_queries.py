@@ -31,6 +31,7 @@ from validataclass_search_queries.filters import (
     SearchParamEquals,
     SearchParamGreaterThan,
     SearchParamMultiSelect,
+    SearchParamSince,
 )
 from validataclass_search_queries.pagination import OffsetPaginationMixin, PaginationLimitValidator
 from validataclass_search_queries.search_queries import BaseSearchQuery, search_query_dataclass
@@ -67,6 +68,10 @@ class EvseSearchQuery(SortingMixin, OffsetPaginationMixin, BaseSearchQuery):
 
     last_updated_since: datetime | None = (
         SearchParamGreaterThan('last_updated'),
+        DateTimeValidator(local_timezone=timezone.utc, target_timezone=timezone.utc),
+    )
+    modified_since: datetime | None = (
+        SearchParamSince('modified'),
         DateTimeValidator(local_timezone=timezone.utc, target_timezone=timezone.utc),
     )
 

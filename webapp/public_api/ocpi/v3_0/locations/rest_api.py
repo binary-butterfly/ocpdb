@@ -136,6 +136,13 @@ class Ocpi30LocationListMethodView(Ocpi30LocationBaseMethodView):
             Parameter('lon_min', schema=NumericField(), example=5.0, description='Bounding box'),
             Parameter('lon_max', schema=NumericField(), example=5.5, description='Bounding box'),
             Parameter('last_updated_since', schema=DateTimeField(), example='2023-01-01T00:00:00Z'),
+            Parameter(
+                'modified_since',
+                schema=DateTimeField(),
+                example='2023-01-01T00:00:00Z',
+                description='Just return Locations which were modified at OCPDB at or after this timestamp, see field '
+                'modified_at.',
+            ),
             Parameter('limit', schema=IntegerField(maximum=1000, required=False, default=100)),
             Parameter(
                 'strict',

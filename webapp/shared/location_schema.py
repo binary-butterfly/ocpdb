@@ -446,6 +446,12 @@ location_schema = JsonSchema(
         'last_updated': DateTimeField(
             description='Timestamp when this Location or one of its EVSEs or Connectors were last updated (or created).',
         ),
+        'modified_at': DateTimeField(
+            required=False,
+            description='Non-standard: timestamp when the OCPDB representation of this Location was modified the last '
+            'time, including its ChargingStations, EVSEs and Connectors. Can be used for incremental '
+            'requests via modified_since. Omitted at strict mode.',
+        ),
         'official_region_code': StringField(
             maxLength=36,
             required=False,

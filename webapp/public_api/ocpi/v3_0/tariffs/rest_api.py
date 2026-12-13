@@ -117,6 +117,13 @@ class Ocpi30TariffListMethodView(Ocpi30TariffBaseMethodView):
                 example='2023-01-01T00:00:00Z',
                 description='Filter Tariffs updated since this timestamp',
             ),
+            Parameter(
+                'modified_since',
+                schema=DateTimeField(),
+                example='2023-01-01T00:00:00Z',
+                description='Just return Tariffs which were modified at OCPDB at or after this timestamp, see field '
+                'modified_at.',
+            ),
             Parameter('limit', schema=IntegerField(maximum=1000, required=False, default=100)),
         ],
         response=[Response(ResponseData(SchemaListReference('Tariff'), ExampleListReference('Tariff')))],

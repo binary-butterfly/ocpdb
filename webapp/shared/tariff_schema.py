@@ -213,6 +213,11 @@ tariff_schema = JsonSchema(
             'used, because a missing tax rate does not prove that no tax applies.',
         ),
         'last_updated': DateTimeField(description='Timestamp when this Tariff was last updated (or created).'),
+        'modified_at': DateTimeField(
+            required=False,
+            description='Non-standard: timestamp when the OCPDB representation of this Tariff was modified the last '
+            'time. Can be used for incremental requests via modified_since.',
+        ),
     },
 )
 

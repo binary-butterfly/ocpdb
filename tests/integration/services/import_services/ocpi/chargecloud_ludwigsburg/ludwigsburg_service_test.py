@@ -101,6 +101,7 @@ def test_ludwigsburg_fetch_static_data(db: SQLAlchemy, requests_mock: Mocker) ->
         'parking_type': None,
         'time_zone': 'Europe/Berlin',
         'last_updated': ANY,
+        'modified_at': ANY,
         'publish': True,
         'terms_and_conditions': None,
         'charging_when_closed': None,

@@ -289,7 +289,10 @@ class TariffElement(DataclassMixin):
 
 class Tariff(BaseModel):
     __tablename__ = 'tariff'
-    __table_args__ = (Index('ix_tariff_uid_source', 'uid', 'source'),)
+    __table_args__ = (
+        Index('ix_tariff_uid_source', 'uid', 'source'),
+        Index('ix_tariff_modified', 'modified'),
+    )
 
     tariff_associations: Mapped[list['TariffAssociation']] = relationship(
         'TariffAssociation',

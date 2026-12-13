@@ -26,6 +26,7 @@ class TariffMapper:
     def map_tariff_to_ocpi(tariff: Tariff) -> dict:
         result = tariff.to_dict()
         result['original_id'] = result.pop('uid', None)
+        result['modified_at'] = tariff.modified.isoformat() if tariff.modified else None
 
         tax_included = TariffMapper.get_tax_included(tariff)
         if tax_included is not None:

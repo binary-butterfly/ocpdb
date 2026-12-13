@@ -21,7 +21,7 @@ from enum import Enum
 from math import sqrt
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String
 from sqlalchemy import Enum as SqlalchemyEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy_utc import UtcDateTime
@@ -121,6 +121,7 @@ class PowerType(Enum):
 
 class Connector(BaseModel):
     __tablename__ = 'connector'
+    __table_args__ = (Index('ix_connector_modified', 'modified'),)
 
     evse: Mapped['Evse'] = relationship('Evse', back_populates='connectors')
     evse_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('evse.id', use_alter=True), nullable=False, index=True)
@@ -195,5 +196,6 @@ class Connector(BaseModel):
 
         if not strict:
             result['original_id'] = self.uid
+            result['modified_at'] = self.modified
 
         return result

@@ -61,6 +61,11 @@ connector_schema = JsonSchema(
         ),
         'terms_and_conditions': UriField(required=False, description="URL to the operator's terms and conditions."),
         'last_updated': DateTimeField(description='Timestamp when this Connector was last updated (or created).'),
+        'modified_at': DateTimeField(
+            required=False,
+            description='Non-standard: timestamp when the OCPDB representation of this Connector was modified the last '
+            'time. Can be used for incremental requests via modified_since. Omitted at strict mode.',
+        ),
     },
 )
 
