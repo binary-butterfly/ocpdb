@@ -16,13 +16,16 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from sqlalchemy.orm import selectinload
-from sqlalchemy.orm.interfaces import LoaderOption
+from collections import defaultdict
+
+from sqlalchemy import select
+from sqlalchemy.orm import InstrumentedAttribute, selectinload
 from validataclass_search_queries.pagination import PaginatedResult
 from validataclass_search_queries.search_queries import BaseSearchQuery
 
 from webapp.common.sqlalchemy import Query
-from webapp.models import Connector, Evse
+from webapp.models.connector_tariff_association import ConnectorTariffAssociation
+from webapp.models.evse_tariff_association import EvseTariffAssociation
 from webapp.models.tariff_association import TariffAssociation
 
 from .base_repository import BaseRepository
@@ -32,33 +35,16 @@ from .exceptions import ObjectNotFoundException
 class TariffAssociationRepository(BaseRepository[TariffAssociation]):
     model_cls = TariffAssociation
 
-    @staticmethod
-    def _load_options(include_evse_and_connector_ids: bool) -> list[LoaderOption]:
-        """
-        A tariff association can apply to thousands of EVSEs and connectors, but the mappers render at most their IDs,
-        so the EVSEs and connectors are just loaded with their IDs, and only if requested.
-        """
-        options: list[LoaderOption] = [selectinload(TariffAssociation.tariff)]
-        if include_evse_and_connector_ids:
-            options += [
-                selectinload(TariffAssociation.evses).load_only(Evse.id),
-                selectinload(TariffAssociation.connectors).load_only(Connector.id),
-            ]
-        return options
-
     def fetch_tariff_association_by_id(
         self,
         tariff_association_id: int,
         *,
-        include_evse_and_connector_ids: bool = False,
+        include_tariff: bool = True,
     ) -> TariffAssociation:
-        result = (
-            self.session
-            .query(TariffAssociation)
-            .options(*self._load_options(include_evse_and_connector_ids))
-            .filter(TariffAssociation.id == tariff_association_id)
-            .first()
-        )
+        query = self.session.query(TariffAssociation)
+        if include_tariff:
+            query = query.options(selectinload(TariffAssociation.tariff))
+        result = query.filter(TariffAssociation.id == tariff_association_id).first()
         if result is None:
             raise ObjectNotFoundException(f'tariff association with id {tariff_association_id} not found')
         return result
@@ -67,10 +53,54 @@ class TariffAssociationRepository(BaseRepository[TariffAssociation]):
         self,
         search_query: BaseSearchQuery | None = None,
         *,
-        include_evse_and_connector_ids: bool = False,
+        include_tariff: bool = True,
     ) -> PaginatedResult[TariffAssociation]:
-        query = self.session.query(TariffAssociation).options(*self._load_options(include_evse_and_connector_ids))
+        query = self.session.query(TariffAssociation)
+        if include_tariff:
+            query = query.options(selectinload(TariffAssociation.tariff))
         return self._search_and_paginate(query, search_query)
+
+    def fetch_evse_ids_by_tariff_association_ids(self, tariff_association_ids: list[int]) -> dict[int, list[int]]:
+        """
+        A tariff association can apply to thousands of EVSEs, but just their IDs are needed. They are read directly
+        from the link table, because loading them via the ORM relationship (with a join to the EVSE table and an
+        EVSE object per link) is about ten times slower.
+        """
+        return self._fetch_linked_ids_by_tariff_association_ids(
+            tariff_association_id_column=EvseTariffAssociation.tariff_association_id,
+            linked_id_column=EvseTariffAssociation.evse_id,
+            tariff_association_ids=tariff_association_ids,
+        )
+
+    def fetch_connector_ids_by_tariff_association_ids(self, tariff_association_ids: list[int]) -> dict[int, list[int]]:
+        """
+        See fetch_evse_ids_by_tariff_association_ids() for why the IDs are read directly from the link table.
+        """
+        return self._fetch_linked_ids_by_tariff_association_ids(
+            tariff_association_id_column=ConnectorTariffAssociation.tariff_association_id,
+            linked_id_column=ConnectorTariffAssociation.connector_id,
+            tariff_association_ids=tariff_association_ids,
+        )
+
+    def _fetch_linked_ids_by_tariff_association_ids(
+        self,
+        tariff_association_id_column: InstrumentedAttribute[int],
+        linked_id_column: InstrumentedAttribute[int],
+        tariff_association_ids: list[int],
+    ) -> dict[int, list[int]]:
+        linked_ids_by_tariff_association_id: dict[int, list[int]] = defaultdict(list)
+        if not tariff_association_ids:
+            return linked_ids_by_tariff_association_id
+
+        rows = self.session.execute(
+            select(tariff_association_id_column, linked_id_column)
+            .where(tariff_association_id_column.in_(tariff_association_ids))
+            .order_by(tariff_association_id_column, linked_id_column),
+        )
+        for tariff_association_id, linked_id in rows:
+            linked_ids_by_tariff_association_id[tariff_association_id].append(linked_id)
+
+        return linked_ids_by_tariff_association_id
 
     def _filter_by_search_query(self, query: Query, search_query: BaseSearchQuery | None) -> Query:
         if search_query is None:
