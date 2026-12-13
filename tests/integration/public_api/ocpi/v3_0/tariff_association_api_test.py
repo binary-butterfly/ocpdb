@@ -16,11 +16,12 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import re
 from http import HTTPStatus
 from unittest.mock import ANY
 
 from tests.integration.helpers import OpenApiFlaskClient, capture_statements
-from tests.integration.model_generators.evse import get_full_evse_1
+from tests.integration.model_generators.evse import get_full_evse_1, get_full_evse_2
 from tests.integration.model_generators.location import get_location_1
 from tests.integration.model_generators.source import SOURCE_UID_1
 from tests.integration.model_generators.tariff import get_tariff_1, get_tariff_2, get_tariff_association
@@ -126,12 +127,49 @@ def test_get_ocpi_30_tariff_association_not_found(
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
+def test_get_ocpi_30_tariff_associations_with_evses_and_connectors(
+    db: SQLAlchemy,
+    public_test_client: OpenApiFlaskClient,
+) -> None:
+    tariff = get_tariff_1()
+    db.session.add(tariff)
+    db.session.flush()
+
+    location = get_location_1(evses=[get_full_evse_1(), get_full_evse_2()])
+    db.session.add(location)
+    db.session.flush()
+    evse_1, evse_2 = location.charging_pool[0].evses
+    connector_2 = evse_2.connectors[0]
+
+    db.session.add_all([
+        get_tariff_association(uid='TA-1', tariff=tariff, evses=[evse_1, evse_2]),
+        get_tariff_association(uid='TA-2', tariff=tariff, evses=[evse_2], connectors=[connector_2]),
+        get_tariff_association(uid='TA-3', tariff=tariff),
+    ])
+    db.session.commit()
+
+    response = public_test_client.get(path='/api/public/ocpi/3.0/tariff-associations')
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json['total_count'] == 3
+    items_by_original_id = {item['original_id']: item for item in response.json['items']}
+    assert items_by_original_id['TA-1']['evses'] == [
+        {'evse_uid': str(evse_id)} for evse_id in sorted([evse_1.id, evse_2.id])
+    ]
+    assert items_by_original_id['TA-1']['connectors'] == []
+    assert items_by_original_id['TA-2']['evses'] == [{'evse_uid': str(evse_2.id)}]
+    assert items_by_original_id['TA-2']['connectors'] == [{'connector_id': str(connector_2.id)}]
+    assert items_by_original_id['TA-3']['evses'] == []
+    assert items_by_original_id['TA-3']['connectors'] == []
+
+
 def test_get_ocpi_30_tariff_associations_loads_just_evse_ids(
     db: SQLAlchemy,
     public_test_client: OpenApiFlaskClient,
 ) -> None:
     """
-    Tariff associations render just the ids of their EVSEs, so the EVSEs are not loaded completely.
+    Tariff associations render just the ids of their EVSEs, so the ids are read from the link table, without loading
+    the EVSEs or the tariff.
     """
     tariff = get_tariff_1()
     db.session.add(tariff)
@@ -149,4 +187,5 @@ def test_get_ocpi_30_tariff_associations_loads_just_evse_ids(
     assert response.json['items'][0]['evses'] == [{'evse_uid': str(evse.id)}]
     evse_statements = [statement for statement in statements if 'evse_tariff_association' in statement]
     assert len(evse_statements) == 1
-    assert 'evse.status' not in evse_statements[0]
+    assert not re.search(r'\bevse\b(?!_)', evse_statements[0])
+    assert not [statement for statement in statements if re.search(r'\bFROM tariff\b(?!_)', statement)]

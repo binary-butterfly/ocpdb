@@ -22,7 +22,11 @@ from webapp.public_api.base_handler import PublicApiBaseHandler
 
 class TariffAssociationMapper:
     @staticmethod
-    def map_tariff_association_to_ocpi(tariff_association: TariffAssociation) -> dict:
+    def map_tariff_association_to_ocpi(
+        tariff_association: TariffAssociation,
+        evse_ids: list[int],
+        connector_ids: list[int],
+    ) -> dict:
         result: dict = {
             'id': str(tariff_association.id),
             'original_id': tariff_association.uid,
@@ -35,7 +39,7 @@ class TariffAssociationMapper:
         if tariff_association.audience is not None:
             result['audience'] = tariff_association.audience.value
 
-        result['evses'] = [{'evse_uid': str(evse.id)} for evse in tariff_association.evses]
-        result['connectors'] = [{'connector_id': str(connector.id)} for connector in tariff_association.connectors]
+        result['evses'] = [{'evse_uid': str(evse_id)} for evse_id in evse_ids]
+        result['connectors'] = [{'connector_id': str(connector_id)} for connector_id in connector_ids]
 
         return PublicApiBaseHandler.filter_none(result)
