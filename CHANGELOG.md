@@ -1,5 +1,17 @@
 # Changelog
 
+# 2.18.1
+
+Released 2026-12-15
+
+## Fixes
+
+* [Fix per-minute prices in DATEX2: OCPI TIME and PARKING_TIME prices are per hour](https://github.com/binary-butterfly/ocpdb/pull/317)
+
+## Maintenance
+
+* Documented units of tariff price component `type`, `price` and `step_size`
+
 # 2.18.0
 
 Released 2026-12-15
