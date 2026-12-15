@@ -31,7 +31,7 @@ from flask_openapi.schema import (
     UriField,
 )
 
-from webapp.models.enums import TariffType, TaxIncluded
+from webapp.models.enums import TariffDimensionType, TariffType, TaxIncluded
 
 from .location_schema import (
     display_text_component,
@@ -60,11 +60,18 @@ price_component_schema = JsonSchema(
     title='PriceComponent',
     description='A price component defines the pricing of a tariff.',
     properties={
-        'type': StringField(
-            description='Type of tariff dimension: ENERGY, FLAT, PARKING_TIME, or TIME.',
+        'type': EnumField(
+            enum=TariffDimensionType,
+            description='Type of tariff dimension, which defines the unit of price and step_size (see OCPI 2.2.1 '
+            'TariffDimensionType):\n'
+            '* ENERGY: price per kWh, step_size multiplier: 1 Wh.\n'
+            '* FLAT: flat fee without unit, no step_size.\n'
+            '* TIME: time charging, price per hour, step_size multiplier: 1 second.\n'
+            '* PARKING_TIME: time not charging, price per hour, step_size multiplier: 1 second.',
         ),
         'price': NumericField(
-            description='Price per unit for this tariff dimension. Whether the taxes are already included is stated by '
+            description='Price per unit for this tariff dimension: per kWh for ENERGY, per hour for TIME and '
+            'PARKING_TIME, and the absolute fee for FLAT. Whether the taxes are already included is stated by '
             'tax_included.',
         ),
         'taxes': ArrayField(
@@ -82,7 +89,8 @@ price_component_schema = JsonSchema(
         'step_size': IntegerField(
             required=False,
             minimum=0,
-            description='Minimum amount to be billed. This unit will be billed in this step_size blocks.',
+            description='Minimum amount to be billed. This unit will be billed in this step_size blocks. The unit '
+            'depends on type: Wh for ENERGY, seconds for TIME and PARKING_TIME.',
         ),
     },
 )

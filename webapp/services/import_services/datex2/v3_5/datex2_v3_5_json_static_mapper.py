@@ -525,9 +525,13 @@ class Datex2V35JSONStaticMapper:
         tariff_elements: list[TariffElementUpdate] = []
         if energy_rate.energyPrice is not UnsetValue:
             for energy_price in energy_rate.energyPrice:
+                price = energy_price.value
+                # DATEX2 states time based prices per minute, while OCPI TIME prices are defined per hour
+                if energy_price.priceType.value == PriceTypeEnum.PRICEPERMINUTE:
+                    price = price * 60
                 price_component = PriceComponentUpdate(
                     type=self._price_type_map.get(energy_price.priceType.value),
-                    price=Decimal(round(energy_price.value, 8)),
+                    price=Decimal(round(price, 8)),
                 )
                 if energy_price.taxIncluded is not UnsetValue:
                     price_component.tax_included = energy_price.taxIncluded
