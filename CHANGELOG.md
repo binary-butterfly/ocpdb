@@ -1,14 +1,20 @@
 # Changelog
 
-# Upcoming
+# 2.18.0
+
+Released 2026-12-15
 
 ## Features
 
-* [`modified_since` filter for OCPI endpoints](https://github.com/binary-butterfly/ocpdb/issues/308)
+* [`modified_since` filter for OCPI endpoints](https://github.com/binary-butterfly/ocpdb/pull/312)
+* [Mobilithek 503 response mode](https://github.com/binary-butterfly/ocpdb/pull/314)
+* [Mobilithek push targets via CLI](https://github.com/binary-butterfly/ocpdb/pull/316)
 
 ## Fixes
 
 * `modified` timestamps were set to the process start time instead of the time of the change
+* [Tariff association performance improvements](https://github.com/binary-butterfly/ocpdb/pull/313)
+* [Fix database store order](https://github.com/binary-butterfly/ocpdb/pull/315)
 
 # 2.17.1
 
