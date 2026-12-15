@@ -291,17 +291,21 @@ class BaseImportService(BaseService, RemoteMixin, ABC):
             charging_station.uid: charging_station for charging_station in location.charging_pool
         }
         new_charging_stations: list[ChargingStation] = []
-        for charging_station_update in location_update.charging_pool:
-            new_charging_stations.append(
-                self.get_charging_station(
-                    charging_station_update=charging_station_update,
-                    old_charging_stations_by_uid=old_charging_stations_by_uid,
-                    images_by_url=images_by_url,
-                    tariff_associations_by_uid=tariff_associations_by_uid,
-                    tariffs_by_uid=tariffs_by_uid,
-                ),
-            )
-        location.charging_pool = new_charging_stations
+        # New tariff associations are in the session right away, but new EVSEs only join it with the location in
+        # save_location(). Lazy loads while building the tree, e.g. the old tariff associations of a stored EVSE,
+        # would autoflush such an association with a link to an EVSE SQLAlchemy does not know yet.
+        with self.location_repository.session.no_autoflush:
+            for charging_station_update in location_update.charging_pool:
+                new_charging_stations.append(
+                    self.get_charging_station(
+                        charging_station_update=charging_station_update,
+                        old_charging_stations_by_uid=old_charging_stations_by_uid,
+                        images_by_url=images_by_url,
+                        tariff_associations_by_uid=tariff_associations_by_uid,
+                        tariffs_by_uid=tariffs_by_uid,
+                    ),
+                )
+            location.charging_pool = new_charging_stations
 
         # get_charging_station() already lifted every charging station to its freshest EVSE, so taking the maximum
         # over the charging stations propagates the newest EVSE timestamp up to the location.

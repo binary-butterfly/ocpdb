@@ -701,3 +701,28 @@ def test_save_location_updates_keeps_tariffs_of_other_sources(db, testing_import
         'other_source_uid',
         'test_source_uid',
     ]
+
+
+def test_save_location_updates_new_evse_with_new_tariff_association_before_existing_evse(
+    db,
+    testing_import_service: BaseImportService,
+):
+    """
+    A known location gets a new EVSE with a new tariff association, listed before an already stored EVSE. Replacing
+    the tariff associations of the stored EVSE lazy-loads its old ones, which must not autoflush the new association
+    while the new EVSE is not in the session yet.
+    """
+    location_update = _create_location_update_with_two_evses(tariff_association_uids=['ta_new', 'ta_known'])
+    known_evse_update = location_update.charging_pool[0].evses[1]
+    location_update.charging_pool[0].evses = [known_evse_update]
+
+    testing_import_service.save_location_updates([location_update])
+
+    testing_import_service.save_location_updates([
+        _create_location_update_with_two_evses(tariff_association_uids=['ta_new', 'ta_known']),
+    ])
+
+    associations_by_uid = {association.uid: association for association in db.session.query(TariffAssociation).all()}
+    assert set(associations_by_uid) == {'ta_known', 'ta_new'}
+    assert [evse.uid for evse in associations_by_uid['ta_known'].evses] == ['evse2']
+    assert [evse.uid for evse in associations_by_uid['ta_new'].evses] == ['evse1']
