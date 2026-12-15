@@ -25,6 +25,7 @@ from dotenv import load_dotenv
 TOKEN_URL = 'https://mobilithek.info/auth/realms/MDP/protocol/openid-connect/token'
 CONTRACTS_URL = 'https://mobilithek.info/mdp-api/mdp-msa-contracts/v1/contracts'
 OFFERS_URL = 'https://mobilithek.info/mdp-api/mdp-msa-metadata/v2/offers'
+INTERFACE_RESOLVER_URL = 'https://mobilithek.info/mdp-api/mdp-msa-contracts/v1/interface-resolver'
 
 
 class MobilithekClient:
@@ -122,3 +123,63 @@ class MobilithekClient:
     def unsubscribe(self, subscription_id: str):
         response = self.session.delete(f'{CONTRACTS_URL}/{subscription_id}', timeout=30)
         response.raise_for_status()
+
+    def get_subscription_with_offer(self, subscription_id: str) -> dict:
+        """
+        Returns a dict with the subscription as contractAgreement and its data offer as dataOffer.
+        """
+        response = self.session.get(f'{CONTRACTS_URL}/{subscription_id}/with-offer', timeout=30)
+        response.raise_for_status()
+        return response.json()
+
+    def get_delivery_configuration(self, subscription_id: str) -> dict:
+        """
+        Returns the delivery configuration of a subscription: deliveryMode PULL or PUSH, and for PUSH additionally
+        consumerEndpointUrl and pushTypeConfiguration.
+        """
+        response = self.session.get(f'{CONTRACTS_URL}/{subscription_id}/configuration', timeout=30)
+        response.raise_for_status()
+        return response.json()
+
+    def get_push_client_types(self, data_offer: dict) -> list[dict]:
+        """
+        Returns the push configurations available for a data offer, e.g.
+        {'accessProtocol': 'https://w3id.org/mdp/schema/access_protocol#HTTPS', 'pushClientType': 'GENERIC'}.
+        """
+        content_data = data_offer['contentData'][0]
+        response = self.session.get(
+            f'{INTERFACE_RESOLVER_URL}/push-client-types',
+            params={
+                'data-model': content_data.get('dataModel') or '',
+                'access-protocol': content_data.get('accessProtocol') or '',
+                'media-type': content_data.get('mediaType') or '',
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def set_push_target(self, subscription_id: str, push_url: str):
+        """
+        Switches a subscription to push delivery to the given URL, using the first push configuration offered, like
+        the web GUI does. Just possible for ACTIVE subscriptions.
+        """
+        subscription_with_offer = self.get_subscription_with_offer(subscription_id)
+        push_client_types = self.get_push_client_types(subscription_with_offer['dataOffer'])
+        if not push_client_types:
+            raise ValueError(f'No push configuration available for subscription {subscription_id}')
+
+        response = self.session.put(
+            f'{CONTRACTS_URL}/{subscription_id}/contract-details',
+            json={
+                'relevantToMDVPBefG': subscription_with_offer['contractAgreement'].get('relevantToMDVPBefG') or False,
+                'deliveryConfiguration': {
+                    'deliveryMode': 'PUSH',
+                    'consumerEndpointUrl': push_url,
+                    'pushTypeConfiguration': push_client_types[0],
+                },
+            },
+            timeout=60,
+        )
+        if not response.ok:
+            raise ValueError(f'HTTP {response.status_code}: {response.text[:300]}')
