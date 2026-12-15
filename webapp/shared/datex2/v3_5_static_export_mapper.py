@@ -468,9 +468,13 @@ class DatexV35JSONStaticExportMapper:
                         component.type or '',
                         PriceTypeEnum.OTHER,
                     )
+                    price = float(component.price or 0)
+                    # OCPI TIME and PARKING_TIME prices are defined per hour, while DATEX2 states them per minute
+                    if price_type == PriceTypeEnum.PRICEPERMINUTE:
+                        price = round(price / 60, 8)
                     energy_price = EnergyPriceInput(
                         priceType=PriceTypeEnumGInput(value=price_type),
-                        value=float(component.price or 0),
+                        value=price,
                     )
 
                     if component.tax_included is not None:
