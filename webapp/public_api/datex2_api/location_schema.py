@@ -72,6 +72,13 @@ location_search_query_parameters = [
     Parameter('lon_min', schema=NumericField(), example=5.0, description='Bounding box'),
     Parameter('lon_max', schema=NumericField(), example=5.5, description='Bounding box'),
     Parameter('last_updated_since', schema=DateTimeField(), example='2023-01-01T00:00:00Z'),
+    Parameter(
+        'modified_since',
+        schema=DateTimeField(),
+        example='2023-01-01T00:00:00Z',
+        description='Just return Locations which were modified at OCPDB at or after this timestamp, including changes '
+        'of their ChargingStations, EVSEs and Connectors. Recommended for incremental requests.',
+    ),
     Parameter('evse_status_last_updated_since', schema=DateTimeField(), example='2023-01-01T00:00:00Z'),
     Parameter('limit', schema=IntegerField(maximum=1000, required=False, default=100)),
 ]

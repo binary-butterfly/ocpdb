@@ -3,9 +3,9 @@
 This document describes how clients should keep a local copy of OCPDB data in sync. The recommended strategy is a
 combination of three access patterns:
 
-1. **EVSE updates** at a high frequency, using the EVSE endpoints with `last_updated_since` to fetch realtime changes
+1. **EVSE updates** at a high frequency, using the EVSE endpoints with `modified_since` to fetch realtime changes
    such as status updates.
-2. **Location updates** at a medium frequency, using the location endpoints with `last_updated_since` to fetch changed
+2. **Location updates** at a medium frequency, using the location endpoints with `modified_since` to fetch changed
    static data (new locations, addresses, connectors, tariffs, ...).
 3. **Full snapshots** at a low frequency, fetching the complete dataset to correct anything incremental updates
    cannot see.
@@ -13,6 +13,31 @@ combination of three access patterns:
 None of these patterns is sufficient on its own: full snapshots are too expensive to fetch every minute, location
 updates transfer a lot of unchanged static data for every single status change, and incremental updates alone will
 slowly drift away from the real dataset.
+
+
+## `modified_since` vs. `last_updated_since`
+
+All list endpoints support two timestamp filters:
+
+- `last_updated_since` filters on `last_updated`, which is taken from the source data whenever the source provides
+  it, and only falls back to the OCPDB import time if it does not.
+- `modified_since` filters on `modified_at`, which OCPDB sets itself at the moment the API output of an object
+  actually changes.
+
+Incremental updates should use `modified_since`, as it covers the latest changes much better:
+
+- **OCPDB clock instead of source clock.** Sources delivering their data with a delay, or with wrong or missing
+  timestamps, produce `last_updated` values which already lie in the past at the moment they become visible in OCPDB.
+  With `last_updated_since`, these changes are missed as soon as the delay is larger than the overlap window.
+  `modified_at` is always the time the change arrived in OCPDB.
+- **Corrections are visible.** If a source corrects data without updating its timestamps, `last_updated` stays
+  unchanged, but `modified_at` is updated.
+- **Just net changes count.** An import which re-delivers identical data does not change `modified_at`, so unchanged
+  objects are not transferred again.
+- **Changes are propagated.** `modified_at` of an object is updated whenever anything in its API output changes: a
+  changed, added or removed connector updates its EVSE, charging station and location, a changed EVSE updates its
+  charging station and location, and a changed charging station also updates its EVSEs, as EVSE outputs contain
+  charging station fields.
 
 
 ## Relevant Endpoints
@@ -29,8 +54,8 @@ All list endpoints for locations support the same filter and pagination mechanis
 | `/api/public/datex/v3.5/json/static`           | DATEX II 3.5 JSON         |
 | `/api/public/datex/v3.7/json/static`           | DATEX II 3.7 JSON         |
 
-The OCPI 3.0 sub-resources (`charging_stations`, `connectors`, `tariffs`, `tariff_associations`) support
-`last_updated_since` as well.
+The OCPI sub-resources (`charging_stations`, `connectors`, `tariffs`, `tariff_associations`) support
+`modified_since` as well.
 
 ### EVSE endpoints
 
@@ -42,12 +67,13 @@ The EVSE list endpoints return flat EVSE objects (including their connectors) wi
 | `/api/public/ocpi/2.2/evses`                   | OCPI 2.2                  |
 | `/api/public/ocpi/3.0/evses`                   | OCPI 3.0                  |
 
-Besides `last_updated_since`, they support `status` / `statuses`, `location_id` and the source filters.
+Besides `modified_since`, they support `status` / `statuses`, `location_id` and the source filters.
 
 Relevant query parameters:
 
 | Parameter                         | Description                                                                 |
 |-----------------------------------|-----------------------------------------------------------------------------|
+| `modified_since`                  | ISO 8601 timestamp. Only return objects with `modified_at >=` this value.   |
 | `last_updated_since`              | ISO 8601 timestamp. Only return objects with `last_updated >=` this value.  |
 | `evse_status_last_updated_since`  | Location endpoints only: locations with an EVSE status change since then.   |
 | `limit`                           | Page size, default `100`, maximum `1000`.                                   |
@@ -64,15 +90,16 @@ Paginated responses contain `items`, `total_count` and, if there is a next page,
 ### Why EVSE endpoints
 
 Realtime data in OCPDB is EVSE data: mainly `status`, but also e.g. `status_schedule`. A status change updates the
-`last_updated` of the EVSE, and this timestamp is lifted to its location as well. Location updates would therefore
+`modified_at` of the EVSE, and this change is propagated to its charging station and location as well. Location updates would therefore
 return the complete location object, including all charging stations, EVSEs, connectors and static attributes, for
 every single status change. The EVSE endpoints only return the EVSEs which actually changed, which is orders of
 magnitude less data at the same update frequency.
 
 ### How the filter works
 
-An EVSE matches `last_updated_since` if its own `last_updated` timestamp is at or after the given value. Each EVSE is
-returned completely, including its connectors, so a matching EVSE can simply replace the local copy. EVSEs are
+An EVSE matches `modified_since` if its `modified_at` timestamp is at or after the given value. As `modified_at`
+includes changes of its connectors and of the relevant charging station fields, every change of the EVSE output is
+covered. Each EVSE is returned completely, including its connectors, so a matching EVSE can simply replace the local copy. EVSEs are
 identified by their `uid`, which is the OCPDB EVSE id and the same value used in the EVSE objects nested in locations.
 
 ### Recommended procedure
@@ -82,7 +109,7 @@ evse_cursor = <start time of the last full snapshot>
 
 every N minutes (e.g. every minute):
     request_started_at = now()
-    fetch all pages of /evses?last_updated_since=<evse_cursor - overlap>&sorted_by=id&limit=1000
+    fetch all pages of /evses?modified_since=<evse_cursor - overlap>&sorted_by=id&limit=1000
     for every returned EVSE:
         if an EVSE with this uid exists locally: replace it
         else: ignore it, it will arrive with the next location update
@@ -104,12 +131,14 @@ Important details:
 
 ### How the filter works
 
-A location matches `last_updated_since` if **the location itself or at least one of its EVSEs** has a `last_updated`
-timestamp greater than or equal to the given value. The response always contains the complete location object
-including all charging stations, EVSEs and connectors, so a matching location can simply replace the local copy.
+A location matches `modified_since` if its `modified_at` timestamp is greater than or equal to the given value. As
+changes of charging stations, EVSEs and connectors are propagated to the location, this covers every change of the
+complete location object, including added and removed charging stations, EVSEs and connectors. The response always
+contains the complete location object including all charging stations, EVSEs and connectors, so a matching location
+can simply replace the local copy.
 
-Because EVSE updates lift the location `last_updated`, location updates also contain every location with a status
-change. That is why they should run less often than EVSE updates: their purpose is to deliver static changes, new
+Because EVSE changes are propagated to the location `modified_at`, location updates also contain every location with
+a status change. That is why they should run less often than EVSE updates: their purpose is to deliver static changes, new
 locations and new or removed EVSEs, not to track realtime status.
 
 ### Recommended procedure
@@ -119,7 +148,7 @@ location_cursor = <start time of the last full snapshot>
 
 every M minutes (e.g. every 15 to 60 minutes):
     request_started_at = now()
-    fetch all pages of /locations?last_updated_since=<location_cursor - overlap>&sorted_by=id&limit=1000
+    fetch all pages of /locations?modified_since=<location_cursor - overlap>&sorted_by=id&limit=1000
     upsert every returned location into the local store, keyed by its id
     location_cursor = request_started_at
 ```
@@ -127,18 +156,18 @@ every M minutes (e.g. every 15 to 60 minutes):
 ### Common rules for EVSE and location updates
 
 - **Use the request start time as the new cursor**, not the time the last page arrived and not the highest
-  `last_updated` value in the response. Everything that changes while the pages are being fetched will be picked up by
+  `modified_at` value in the response. Everything that changes while the pages are being fetched will be picked up by
   the next run.
-- **Use an overlap window** (e.g. subtract 5 to 15 minutes from the cursor). `last_updated` is taken from the source
-  data whenever the source provides it, and only falls back to the OCPDB import time if it does not. A source which
-  delivers its data with a delay can therefore produce `last_updated` values which already lie in the past at the
-  moment they become visible in OCPDB. The overlap catches these. Since upserts are idempotent, receiving an object
-  twice is harmless.
+- **Use a small overlap window** (e.g. subtract 1 to 5 minutes from the cursor). `modified_at` is set when OCPDB
+  writes a change, but the change becomes visible to the API only after the database transaction of the import is
+  committed, which can be a little later. The overlap catches these. As `modified_at` does not depend on source
+  timestamps, no large overlap for delayed sources is needed. Since upserts are idempotent, receiving an object twice
+  is harmless.
 - **Keep separate cursors** for EVSE updates and location updates.
 - **Sort by `id`** to get a stable order across pages.
 - **Upsert, never append.** The same object will appear in multiple incremental runs.
 - **Mind the order.** A location update can contain an older state of an EVSE than an EVSE update which ran shortly
-  before. If this matters, only replace a local EVSE if the incoming `last_updated` is not older than the local one.
+  before. If this matters, only replace a local EVSE if the incoming `modified_at` is not older than the local one.
 
 ### Choosing the intervals
 
@@ -155,11 +184,10 @@ takes until a new location or EVSE appears in the local copy.
 Incremental updates only ever return objects that **still exist**. They cannot tell a client about:
 
 - **Deleted locations.** When an import no longer contains a location, OCPDB deletes it from the database. A deleted
-  location will never show up in a `last_updated_since` response, so a purely incremental client keeps it forever.
-- **Deleted tariffs and sub-objects.** The same applies to obsolete tariffs and to charging stations, EVSEs or
-  connectors removed from a location (the latter are visible once the parent location gets updated, but only then).
-- **Changes with an older `last_updated` than the cursor.** If a source delivers data with a delay larger than the
-  overlap window, or corrects historic data without updating its timestamps, the change is missed.
+  location will never show up in a `modified_since` response, so a purely incremental client keeps it forever.
+- **Deleted tariffs.** The same applies to obsolete tariffs. Charging stations, EVSEs or connectors removed from a
+  location are visible via location updates, as their removal updates the location `modified_at`, but not via EVSE
+  updates.
 - **Source deletions and re-imports.** When a source is deleted and re-imported, locations get new ids.
 - **Client-side errors.** Failed requests, crashed sync jobs, or bugs in the local upsert logic accumulate silently.
 
@@ -203,7 +231,7 @@ mind that a snapshot is orders of magnitude larger than an incremental update.
 | Purpose              | Realtime status                         | Static changes, new locations and EVSEs | Deletions, self-healing                |
 | Endpoint             | `/evses`                                | `/locations`                            | `/locations`                           |
 | Frequency            | About every minute                      | Every 15 to 60 minutes                  | Hours to once a day                    |
-| Filter               | `last_updated_since=<cursor - overlap>` | `last_updated_since=<cursor - overlap>` | None (or same scope filter)            |
+| Filter               | `modified_since=<cursor - overlap>`     | `modified_since=<cursor - overlap>`     | None (or same scope filter)            |
 | Local operation      | Replace known EVSEs                     | Upsert locations                        | Upsert + delete missing                |
 | Detects new objects  | No                                      | Yes                                     | Yes                                    |
 | Detects changes      | EVSEs only                              | Yes                                     | Yes                                    |
